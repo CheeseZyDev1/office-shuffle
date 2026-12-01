@@ -135,7 +135,7 @@ function renderRoster(animate = false) {
     if (animate) row.classList.add("shuffle-in");
     row.innerHTML = `
       <td class="person-cell"><span class="person-index">${String(index + 1).padStart(2, "0")}</span><span>${escapeHTML(name)}</span><span class="drag-handle" role="button" tabindex="0" aria-label="ลากเพื่อสลับตำแหน่ง ${escapeHTML(name)}" title="ลากเพื่อสลับตำแหน่ง">⠿</span></td>
-      ${state.weeks[week][index].map((active, day) => `<td tabindex="0" role="button" aria-label="เปลี่ยนวันทำงาน" aria-pressed="${!!active}" data-shift="${day}" class="shift-cell ${active ? "active" : ""}" style="cursor:pointer"><span class="sr-only">${active ? "เข้าออฟฟิศ" : ""}</span></td>`).join("")}
+      ${state.weeks[week][index].map((active, day) => `<td tabindex="0" role="button" aria-label="เปลี่ยนวันทำงาน" aria-pressed="${!!active}" data-shift="${day}" class="shift-cell ${active ? "active" : ""} ${active && state.weeks[week][index][day-1] ? "join-left" : ""} ${active && state.weeks[week][index][day+1] ? "join-right" : ""}" style="cursor:pointer"><span class="sr-only">${active ? "เข้าออฟฟิศ" : ""}</span></td>`).join("")}
     `;
     rosterBody.appendChild(row);
   });

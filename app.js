@@ -54,6 +54,42 @@ function loadState() {
 
 function saveState() {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  recordHistory();
+}
+const HISTORY_KEY = "office-shuffle-history-v1";
+function readHistory() {
+  try {return JSON.parse(localStorage.getItem(HISTORY_KEY)) || [];} catch (_) {return [];}
+}
+function recordHistory(newDraw=false) {
+  if(!state.weeks || !state.drawDate) return;
+  const history=readHistory();
+  const snapshot={id:state.historyId || (state.historyId=Date.now().toString()), savedAt:new Date().toISOString(), drawDate:state.drawDate, order:state.order.slice(), weeks:state.weeks.map(w=>w.map(r=>r.slice()))};
+  const i=history.findIndex(h=>h.id===snapshot.id);
+  if(i<0) history.unshift(snapshot); else history[i]=snapshot;
+  try {localStorage.setItem(HISTORY_KEY,JSON.stringify(history));localStorage.setItem(STORAGE_KEY,JSON.stringify(state));} catch (_) {showToast("พื้นที่บันทึกประวัติไม่เพียงพอ");}
+}
+function openHistory() {
+  const panel=document.createElement("dialog");
+  panel.style.cssText="width:min(850px,94vw);max-height:85vh;overflow:auto;padding:20px";
+  const title=document.createElement("h2");title.textContent="ประวัติการจัดตาราง";
+  const close=document.createElement("button");close.type="button";close.textContent="ปิด";close.className="secondary-button";close.onclick=()=>panel.close();
+  panel.append(title,close);
+  const history=readHistory();
+  if(!history.length) panel.append("ยังไม่มีประวัติ");
+  history.forEach(h=>{
+    const details=document.createElement("details");details.style.margin="16px 0";
+    const summary=document.createElement("summary");const start=nextMonday(parseLocalDate(h.drawDate));
+    summary.textContent=formatLong(start)+" — "+formatLong(addDays(start,13))+" | "+h.order.length+" คน | "+new Date(h.savedAt).toLocaleString("th-TH");
+    details.append(summary);
+    h.weeks.forEach((rows,w)=>{
+      const heading=document.createElement("h3");heading.textContent="สัปดาห์ที่ "+(w+1);details.append(heading);
+      const table=document.createElement("table");table.style.width="100%";
+      const header=table.insertRow();["ชื่อ","จ.","อ.","พ.","พฤ.","ศ."].forEach(t=>{const c=document.createElement("th");c.textContent=t;header.append(c);});
+      h.order.forEach((name,i)=>{const row=table.insertRow();row.insertCell().textContent=name;rows[i].forEach(a=>{const c=row.insertCell();c.textContent=a?"Office":"—";if(a)c.style.background="#dceee6";});});
+      details.append(table);
+    });panel.append(details);
+  });
+  document.body.append(panel);panel.addEventListener("close",()=>panel.remove());panel.showModal();
 }
 
 function parseLocalDate(value) {
@@ -183,6 +219,8 @@ function secureShuffle(items) {
 }
 
 function shuffle() {
+  recordHistory();
+  state.historyId = crypto.randomUUID ? crypto.randomUUID() : Date.now().toString();
   state.order = secureShuffle(state.names);
   const pattern = generate(state.order);
   state.weeks = [pattern, pattern.map(r=>r.slice())];
@@ -420,10 +458,14 @@ updateDates();
 renderRoster();
 
 drawDate.addEventListener("change", () => {
+  recordHistory();
+  state.historyId = crypto.randomUUID ? crypto.randomUUID() : Date.now().toString();
   state.drawDate = drawDate.value;
   saveState();
   updateDates();
 });
+const historyButton=document.createElement("button");historyButton.type="button";historyButton.className="secondary-button";historyButton.textContent="ประวัติตาราง";historyButton.onclick=openHistory;document.querySelector(".action-row").after(historyButton);
+recordHistory();
 document.querySelector("#shuffleButton").addEventListener("click", shuffle);
 document.querySelector("#copyButton").addEventListener("click", copySchedule);
 document.querySelector("#saveImageButton").addEventListener("click", saveScheduleImage);

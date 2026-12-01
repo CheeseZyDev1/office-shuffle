@@ -169,3 +169,6 @@ dialog form { padding: 27px; }
 #rosterBody .shift-cell.active:has(+ .shift-cell.active)::after { right:0; border-top-right-radius:0; border-bottom-right-radius:0; }
 #rosterBody .shift-cell:active::after { height:6px; box-shadow:inset 0 2px 4px #0004; }
 #rosterBody .shift-cell:focus-visible { outline:2px solid var(--row-color); outline-offset:-3px; }
+
+#rosterBody .shift-cell.active.join-left::after { left:-2px; border-top-left-radius:0; border-bottom-left-radius:0; z-index:1; }
+#rosterBody .shift-cell.active.join-right::after { right:-2px; border-top-right-radius:0; border-bottom-right-radius:0; z-index:1; }

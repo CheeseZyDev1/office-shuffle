@@ -1,4 +1,4 @@
-const DEFAULT_NAMES = ["ปาม", "เบียร์", "โซเฟีย", "เค", "พอช", "เอย", "น้ำ", "เปตอง", "แพรว", "สมาชิกใหม่ 1", "สมาชิกใหม่ 2"];
+const DEFAULT_NAMES = ["เปตอง","แพรว","เอย","พอช","น้ำ","ปาม","เค","โซเฟีย","เบียร์","สมาชิก 10","สมาชิก 11"];
 
 // รูปแบบจากตารางต้นฉบับ: จันทร์–ศุกร์ (true = เข้าออฟฟิศ)
 const PATTERNS = [
@@ -45,6 +45,13 @@ function generate(names) {
 }
 function initialWeeks(names) {const p=generate(names);return [p,p.map(r=>r.slice())];}
 function loadState() {
+  const seedKey="office-shuffle-dec7-seed";
+  if(!localStorage.getItem(seedKey)) {
+    const names=DEFAULT_NAMES.slice();
+    const rows=names.map((n,i)=>n==="ปาม"?[1,1,1,1,1]:[0,2,3,4,6].includes(i)?[1,0,0,1,1]:[1,1,1,0,0]);
+    const seed={names,order:names.slice(),weeks:[rows,rows.map(r=>r.slice())],holidays:[[0],[]],drawDate:"2026-12-01",historyId:"2026-12-07-initial"};
+    localStorage.setItem(STORAGE_KEY,JSON.stringify(seed));localStorage.setItem(seedKey,"1");return seed;
+  }
   try {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
     if (saved?.weeks?.length === 2 && saved.names.length <= 12) { if(saved.order.includes("ปาม") && saved.weeks.some(w=>w[saved.order.indexOf("ปาม")].some(v=>!v))) saved.weeks=initialWeeks(saved.order); return saved; }
@@ -140,7 +147,7 @@ function renderRoster(animate = false) {
     if (animate) row.classList.add("shuffle-in");
     row.innerHTML = `
       <td class="person-cell"><span class="person-index">${String(index + 1).padStart(2, "0")}</span><span>${escapeHTML(name)}</span><span class="drag-handle" role="button" tabindex="0" aria-label="ลากเพื่อสลับตำแหน่ง ${escapeHTML(name)}" title="ลากเพื่อสลับตำแหน่ง">⠿</span></td>
-      ${visibleRows()[index].map((active, day) => `<td tabindex="0" role="button" aria-label="เปลี่ยนวันทำงาน" aria-pressed="${!!active}" data-shift="${day}" class="shift-cell ${isHoliday(day)?"holiday":""} ${active ? "active" : ""} ${active && state.weeks[week][index][day-1] ? "join-left" : ""} ${active && state.weeks[week][index][day+1] ? "join-right" : ""}" style="cursor:pointer"><span class="sr-only">${active ? "เข้าออฟฟิศ" : ""}</span></td>`).join("")}
+      ${visibleRows()[index].map((active, day) => `<td tabindex="0" role="button" aria-label="เปลี่ยนวันทำงาน" aria-pressed="${!!active}" data-shift="${day}" class="shift-cell ${isHoliday(day)?"holiday":""} ${active ? "active" : ""} ${active && visibleRows()[index][day-1] ? "join-left" : ""} ${active && visibleRows()[index][day+1] ? "join-right" : ""}" style="cursor:pointer"><span class="sr-only">${active ? "เข้าออฟฟิศ" : ""}</span></td>`).join("")}
     `;
     rosterBody.appendChild(row);
   });

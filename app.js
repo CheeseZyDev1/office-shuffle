@@ -1,4 +1,4 @@
-const DEFAULT_NAMES = ["ปาม", "เบียร์", "โซเฟีย", "เค", "พอช", "เอย", "น้ำ", "เปตอง", "แพรว"];
+const DEFAULT_NAMES = ["ปาม", "เบียร์", "โซเฟีย", "เค", "พอช", "เอย", "น้ำ", "เปตอง", "แพรว", "สมาชิกใหม่ 1", "สมาชิกใหม่ 2"];
 
 // รูปแบบจากตารางต้นฉบับ: จันทร์–ศุกร์ (true = เข้าออฟฟิศ)
 const PATTERNS = [
@@ -15,6 +15,7 @@ const PATTERNS = [
 
 const COLORS = ["#18a99b", "#356bd7", "#51a552", "#acc83e", "#d5a51f", "#ef7a45", "#ef5b4f", "#e25c91", "#8650bd"];
 const STORAGE_KEY = "office-shuffle-v2";
+let week = 0;
 const state = loadState();
 
 const drawDate = document.querySelector("#drawDate");
@@ -29,12 +30,26 @@ function localISO(date = new Date()) {
   return new Date(date.getTime() - offset).toISOString().slice(0, 10);
 }
 
+function generate(names) {
+  const counts = [0,0,0,0,0];
+  const rows = names.map(() => {
+    const days = secureShuffle([0,1,2,3,4]).sort((a,b)=>counts[a]-counts[b]).slice(0,3);
+    days.forEach(d=>counts[d]++);
+    return counts.map((_,d)=>Number(days.includes(d)));
+  });
+  return rows;
+}
 function loadState() {
   try {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
-    if (saved?.names?.length === 9 && saved?.order?.length === 9) return saved;
-  } catch (_) { /* เริ่มด้วยค่าเริ่มต้นเมื่อข้อมูลเก่าเสีย */ }
-  return { names: [...DEFAULT_NAMES], order: [...DEFAULT_NAMES], drawDate: localISO() };
+    if (saved?.weeks?.length === 2 && saved.names.length <= 13) return saved;
+    if (saved?.names?.length === 9) {
+      const names = [...saved.names, "สมาชิกใหม่ 1", "สมาชิกใหม่ 2"];
+      return {names, order:names.slice(), weeks:[generate(names),generate(names)], drawDate:saved.drawDate};
+    }
+  } catch (_) {}
+  const names = [...DEFAULT_NAMES];
+  return {names, order:names.slice(), weeks:[generate(names),generate(names)], drawDate:localISO()};
 }
 
 function saveState() {
@@ -70,7 +85,7 @@ function updateDates() {
   const end = addDays(start, 13);
   periodText.textContent = `${formatLong(start)} — ${formatLong(end)}`;
   document.querySelectorAll("[data-day]").forEach((el, index) => {
-    el.textContent = `${formatShort(addDays(start, index))}\n${formatShort(addDays(start, index + 7))}`;
+    el.textContent = formatShort(addDays(start, index + week * 7));
   });
 }
 
@@ -78,16 +93,18 @@ function renderRoster(animate = false) {
   rosterBody.innerHTML = "";
   state.order.forEach((name, index) => {
     const row = document.createElement("tr");
-    row.style.setProperty("--row-color", COLORS[index]);
+    row.style.setProperty("--row-color", COLORS[index % COLORS.length]);
     row.style.setProperty("--i", index);
     if (animate) row.classList.add("shuffle-in");
     row.innerHTML = `
       <td class="person-cell"><span class="person-index">${String(index + 1).padStart(2, "0")}</span><span>${escapeHTML(name)}</span><span class="drag-handle" role="button" tabindex="0" aria-label="ลากเพื่อสลับตำแหน่ง ${escapeHTML(name)}" title="ลากเพื่อสลับตำแหน่ง">⠿</span></td>
-      ${PATTERNS[index].map(active => `<td class="shift-cell ${active ? "active" : ""}"><span class="sr-only">${active ? "เข้าออฟฟิศ" : ""}</span></td>`).join("")}
+      ${state.weeks[week][index].map((active, day) => `<td tabindex="0" role="button" aria-label="เปลี่ยนวันทำงาน" aria-pressed="${!!active}" data-shift="${day}" class="shift-cell ${active ? "active" : ""}" style="cursor:pointer"><span class="sr-only">${active ? "เข้าออฟฟิศ" : ""}</span></td>`).join("")}
     `;
     rosterBody.appendChild(row);
   });
   bindDragHandles();
+  bindShifts();
+  updateTotals();
 }
 
 function bindDragHandles() {
@@ -166,34 +183,63 @@ function secureShuffle(items) {
 }
 
 function shuffle() {
-  let next;
-  do { next = secureShuffle(state.names); }
-  while (next.every((name, index) => name === state.order[index]));
-  state.order = next;
+  state.order = secureShuffle(state.names);
+  const pattern = generate(state.order);
+  state.weeks = [pattern, pattern.map(r=>r.slice())];
   state.drawDate = drawDate.value;
-  saveState();
-  renderRoster(true);
-  showToast("สุ่มและบันทึกตารางใหม่แล้ว");
+  saveState(); renderRoster(true); showToast("สุ่มตารางใหม่แล้ว");
+}
+let selected = null;
+function updateTotals() {
+  const rows = state.weeks[week];
+  document.querySelectorAll("#rosterTable tfoot td").forEach((el,i)=>{
+    if(i) el.textContent = rows.reduce((n,r)=>n+r[i-1],0);
+  });
+  document.querySelector(".date-hint").textContent = "เลือกวันเข้าออฟฟิศเดิม แล้วเลือกวัน WFH ของคนเดียวกันเพื่อย้ายวัน (สูงสุด 8 คน)";
+  document.querySelector("footer span:last-child").textContent = state.names.length + " MEMBERS";
+}
+function bindShifts() {
+  selected = null;
+  [...rosterBody.rows].forEach((row,i)=>row.querySelectorAll("[data-shift]").forEach(cell=>{
+    const act=()=>{
+      const d=Number(cell.dataset.shift), rows=state.weeks[week];
+      if(rows[i][d]) {
+        rosterBody.querySelectorAll("[data-shift]").forEach(c=>c.style.outline="");
+        selected={i,d}; cell.style.outline="2px solid #18251f";
+        showToast("เลือกวัน WFH ที่ต้องการย้ายไป"); return;
+      }
+      if(!selected || selected.i!==i) {showToast("เลือกวันเข้าออฟฟิศเดิมของคนนี้ก่อน");return;}
+      if(rows.reduce((n,r)=>n+r[d],0)>=8){showToast("วันนั้นเต็ม 8 คนแล้ว");return;}
+      rows[i][selected.d]=0; rows[i][d]=1;
+      saveState();renderRoster();showToast("ย้ายวันและบันทึกแล้ว");
+    };
+    cell.onclick=act;cell.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();act();}};
+  }));
 }
 
 function buildNameInputs() {
-  nameInputs.innerHTML = state.names.map((name, index) => `
-    <label class="name-field">
-      <span>คนที่ ${index + 1}</span>
-      <input value="${escapeHTML(name)}" maxlength="30" required autocomplete="off">
-    </label>
-  `).join("");
+  nameInputs.replaceChildren();
+  const add = (name="")=>{
+    const label=document.createElement("label"); label.className="name-field";
+    const input=document.createElement("input");input.value=name;input.maxLength=30;input.required=true;
+    const del=document.createElement("button");del.type="button";del.textContent="ลบ";del.onclick=()=>label.remove();
+    label.append(input,del);nameInputs.append(label);
+  };
+  state.names.forEach(add);
+  document.querySelector("#addMember").onclick=()=>{if(nameInputs.children.length<13)add();else showToast("สูงสุด 13 คน");};
 }
 
 function saveNames() {
   const names = [...nameInputs.querySelectorAll("input")].map(input => input.value.trim());
-  if (names.some(name => !name)) return false;
+  if (!names.length || names.length > 13 || names.some(name => !name)) {showToast("กรุณาระบุ 1–13 คน");return false;}
   if (new Set(names).size !== names.length) {
     showToast("รายชื่อต้องไม่ซ้ำกัน");
     return false;
   }
+  const oldNames = state.names.slice();
+  if(names.length === oldNames.length) {state.order=state.order.map(n=>names[oldNames.indexOf(n)]);}
+  else {state.order=names.slice(); const p=generate(names);state.weeks=[p,p.map(r=>r.slice())];}
   state.names = names;
-  state.order = [...names];
   saveState();
   renderRoster(true);
   showToast("บันทึกรายชื่อแล้ว");
@@ -204,10 +250,7 @@ async function copySchedule() {
   const start = nextMonday(parseLocalDate(drawDate.value));
   const weekdays = ["จ.", "อ.", "พ.", "พฤ.", "ศ."];
   const lines = [`ตารางเข้าออฟฟิศ ${formatLong(start)} — ${formatLong(addDays(start, 13))}`, ""];
-  state.order.forEach((name, index) => {
-    const days = PATTERNS[index].map((active, day) => active ? weekdays[day] : null).filter(Boolean).join(" ");
-    lines.push(`${name}: ${days}`);
-  });
+  state.weeks.forEach((rows,w)=>{lines.push("สัปดาห์ที่ "+(w+1));state.order.forEach((name,i)=>lines.push(name+": "+rows[i].map((a,d)=>a?weekdays[d]:null).filter(Boolean).join(" ")));lines.push("");});
   try {
     await navigator.clipboard.writeText(lines.join("\n"));
     showToast("คัดลอกตารางแล้ว");
@@ -242,7 +285,7 @@ async function saveScheduleImage() {
     const headHeight = 125;
     const rowHeight = 82;
     const footerHeight = 70;
-    const tableHeight = headHeight + rowHeight * 9 + footerHeight;
+    const tableHeight = headHeight + rowHeight * state.order.length + footerHeight;
     canvas.width = width;
     canvas.height = headerY + tableHeight + 100;
 
@@ -254,7 +297,7 @@ async function saveScheduleImage() {
     ctx.fillText("OFFICE SHUFFLE", margin, 82);
     ctx.fillStyle = "#0e7769";
     ctx.font = '700 22px Manrope, "IBM Plex Sans Thai", sans-serif';
-    ctx.fillText("TEAM ROTATION · 2 WEEKS", margin, 135);
+    ctx.fillText("TEAM ROTATION · WEEK "+(week+1), margin, 135);
     ctx.fillStyle = "#18251f";
     ctx.font = '700 68px "IBM Plex Sans Thai", sans-serif';
     ctx.fillText("ตารางเข้าออฟฟิศ", margin, 220);
@@ -286,7 +329,7 @@ async function saveScheduleImage() {
       ctx.fillText(day, center, headerY + 42);
       ctx.fillStyle = "#b9c3bd";
       ctx.font = '500 17px "IBM Plex Sans Thai", sans-serif';
-      ctx.fillText(`${formatShort(addDays(start, index))} · ${formatShort(addDays(start, index + 7))}`, center, headerY + 78);
+      ctx.fillText(formatShort(addDays(start, index + week*7)), center, headerY + 78);
       ctx.fillStyle = "#ffffff";
     });
 
@@ -311,24 +354,24 @@ async function saveScheduleImage() {
       ctx.font = '600 27px "IBM Plex Sans Thai", sans-serif';
       ctx.fillText(name, margin + 92, y + 52);
 
-      PATTERNS[rowIndex].forEach((active, dayIndex) => {
+      state.weeks[week][rowIndex].forEach((active, dayIndex) => {
         if (!active) return;
         const barWidth = dayWidth * .58;
         const x = margin + nameWidth + dayWidth * dayIndex + (dayWidth - barWidth) / 2;
         roundedRect(ctx, x, y + 35, barWidth, 13, 7);
-        ctx.fillStyle = COLORS[rowIndex];
+        ctx.fillStyle = COLORS[rowIndex % COLORS.length];
         ctx.fill();
       });
     });
 
-    const totalY = headerY + headHeight + rowHeight * 9;
+    const totalY = headerY + headHeight + rowHeight * state.order.length;
     ctx.fillStyle = "#eeeee7";
     ctx.fillRect(margin, totalY, width - margin * 2, footerHeight);
     ctx.textAlign = "left";
     ctx.fillStyle = "#69716c";
     ctx.font = '600 21px "IBM Plex Sans Thai", sans-serif';
     ctx.fillText("รวมคน", margin + 34, totalY + 44);
-    [6, 5, 6, 5, 5].forEach((total, index) => {
+    [0,1,2,3,4].map(d=>state.weeks[week].reduce((n,r)=>n+r[d],0)).forEach((total, index) => {
       ctx.textAlign = "center";
       ctx.fillStyle = "#18251f";
       ctx.font = '700 22px Manrope, sans-serif';
@@ -346,7 +389,7 @@ async function saveScheduleImage() {
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
-    link.download = `office-schedule-${localISO(start)}.png`;
+    link.download = `office-schedule-${localISO(start)}-week-${week+1}.png`;
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
     showToast("บันทึกรูปตารางแล้ว");
@@ -365,6 +408,13 @@ function showToast(message) {
   toastTimer = setTimeout(() => toast.classList.remove("show"), 2200);
 }
 
+const tabs=document.createElement("div");tabs.style.cssText="display:flex;gap:10px;padding:12px";
+[0,1].forEach(w=>{const b=document.createElement("button");b.type="button";b.className="secondary-button";b.textContent="สัปดาห์ที่ "+(w+1);b.onclick=()=>{week=w;updateDates();renderRoster();};tabs.append(b);});
+document.querySelector(".table-scroll").before(tabs);
+const addMember=document.createElement("button");addMember.id="addMember";addMember.type="button";addMember.className="secondary-button";addMember.textContent="+ เพิ่มสมาชิก";nameInputs.after(addMember);
+dialog.querySelector(".dialog-heading p:last-child").textContent="เพิ่มหรือลบสมาชิกได้ 1–13 คน (เปลี่ยนจำนวนจะจัดตารางใหม่)";
+dialog.querySelectorAll('button[value="cancel"]').forEach(b=>b.formNoValidate=true);
+document.querySelector(".drag-hint").textContent="ลากชื่อเพื่อสลับตำแหน่ง · กดช่องเพื่อย้ายวัน";
 drawDate.value = state.drawDate || localISO();
 updateDates();
 renderRoster();

@@ -39,17 +39,18 @@ function generate(names) {
   });
   return rows;
 }
+function initialWeeks(names) {const p=generate(names);return [p,p.map(r=>r.slice())];}
 function loadState() {
   try {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
     if (saved?.weeks?.length === 2 && saved.names.length <= 13) return saved;
     if (saved?.names?.length === 9) {
       const names = [...saved.names, "สมาชิกใหม่ 1", "สมาชิกใหม่ 2"];
-      return {names, order:names.slice(), weeks:[generate(names),generate(names)], drawDate:saved.drawDate};
+      return {names, order:names.slice(), weeks:initialWeeks(names), drawDate:saved.drawDate};
     }
   } catch (_) {}
   const names = [...DEFAULT_NAMES];
-  return {names, order:names.slice(), weeks:[generate(names),generate(names)], drawDate:localISO()};
+  return {names, order:names.slice(), weeks:initialWeeks(names), drawDate:localISO()};
 }
 
 function saveState() {
@@ -233,23 +234,20 @@ function updateTotals() {
   document.querySelectorAll("#rosterTable tfoot td").forEach((el,i)=>{
     if(i) el.textContent = rows.reduce((n,r)=>n+r[i-1],0);
   });
-  document.querySelector(".date-hint").textContent = "เลือกวันเข้าออฟฟิศเดิม แล้วเลือกวัน WFH ของคนเดียวกันเพื่อย้ายวัน (สูงสุด 8 คน)";
+  document.querySelector(".date-hint").textContent = "กดช่องเพื่อเปิด/ปิดวันเข้าออฟฟิศ · สูงสุด 8 คน/วัน";
+  const invalid=rows.map((r,i)=>({name:state.order[i],n:r.reduce((a,b)=>a+b,0)})).filter(x=>x.n!==3);
+  if(invalid.length) document.querySelector(".date-hint").textContent += " | ตรวจสอบ: "+invalid.map(x=>x.name+" "+x.n+"/3 วัน").join(", ");
   document.querySelector("footer span:last-child").textContent = state.names.length + " MEMBERS";
 }
 function bindShifts() {
-  selected = null;
   [...rosterBody.rows].forEach((row,i)=>row.querySelectorAll("[data-shift]").forEach(cell=>{
     const act=()=>{
       const d=Number(cell.dataset.shift), rows=state.weeks[week];
-      if(rows[i][d]) {
-        rosterBody.querySelectorAll("[data-shift]").forEach(c=>c.style.outline="");
-        selected={i,d}; cell.style.outline="2px solid #18251f";
-        showToast("เลือกวัน WFH ที่ต้องการย้ายไป"); return;
-      }
-      if(!selected || selected.i!==i) {showToast("เลือกวันเข้าออฟฟิศเดิมของคนนี้ก่อน");return;}
-      if(rows.reduce((n,r)=>n+r[d],0)>=8){showToast("วันนั้นเต็ม 8 คนแล้ว");return;}
-      rows[i][selected.d]=0; rows[i][d]=1;
-      saveState();renderRoster();showToast("ย้ายวันและบันทึกแล้ว");
+      if(!rows[i][d] && rows.reduce((n,r)=>n+r[d],0)>=8){showToast("วันนั้นเต็ม 8 คนแล้ว");return;}
+      rows[i][d]=Number(!rows[i][d]);
+      saveState();renderRoster();
+      const total=rows[i].reduce((n,v)=>n+v,0);
+      showToast(total===3?"บันทึกแล้ว":state.order[i]+" เข้าออฟฟิศ "+total+"/3 วัน");
     };
     cell.onclick=act;cell.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();act();}};
   }));

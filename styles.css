@@ -160,3 +160,12 @@ dialog form { padding: 27px; }
   .hero { padding-top: 20px; }
   .roster-card { box-shadow: none; }
 }
+
+/* Latching shift buttons, connected across adjacent office days. */
+#rosterBody .shift-cell { cursor:pointer; touch-action:manipulation; }
+#rosterBody .shift-cell::after { content:""; position:absolute; display:block; top:50%; left:20%; right:20%; width:auto; height:9px; margin:0; border-radius:999px; transform:translateY(-50%); background:color-mix(in srgb, var(--row-color) 10%, transparent); box-shadow:inset 0 1px 3px #0002; transition:background .12s, box-shadow .12s, height .12s; pointer-events:none; }
+#rosterBody .shift-cell.active::after { background:var(--row-color); box-shadow:0 2px 5px color-mix(in srgb,var(--row-color) 35%,transparent); }
+#rosterBody .shift-cell.active + .shift-cell.active::after { left:0; border-top-left-radius:0; border-bottom-left-radius:0; }
+#rosterBody .shift-cell.active:has(+ .shift-cell.active)::after { right:0; border-top-right-radius:0; border-bottom-right-radius:0; }
+#rosterBody .shift-cell:active::after { height:6px; box-shadow:inset 0 2px 4px #0004; }
+#rosterBody .shift-cell:focus-visible { outline:2px solid var(--row-color); outline-offset:-3px; }

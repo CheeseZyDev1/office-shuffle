@@ -172,3 +172,8 @@ dialog form { padding: 27px; }
 
 #rosterBody .shift-cell.active.join-left::after { left:-2px; border-top-left-radius:0; border-bottom-left-radius:0; z-index:1; }
 #rosterBody .shift-cell.active.join-right::after { right:-2px; border-top-right-radius:0; border-bottom-right-radius:0; z-index:1; }
+
+.holiday-star {display:block;margin:4px auto 0;border:0;background:transparent;color:#a77b23;font-size:15px;cursor:pointer;padding:3px 8px;}
+.holiday-star[aria-pressed="true"] {background:#f4e5bd;border-radius:8px;}
+#rosterBody .shift-cell.holiday {background:#eeeae0;cursor:not-allowed;}
+#rosterBody .shift-cell.holiday::after {display:none;}

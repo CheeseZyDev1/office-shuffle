@@ -147,6 +147,9 @@ function renderRoster(animate = false) {
   bindDragHandles();
   bindShifts();
   updateTotals();
+  document.querySelectorAll("#rosterTable tr").forEach(row=>{
+    [...row.cells].forEach((cell,i)=>cell.classList.toggle("holiday-column",i>0 && isHoliday(i-1)));
+  });
 }
 
 function bindDragHandles() {

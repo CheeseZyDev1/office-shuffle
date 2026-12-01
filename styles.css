@@ -177,3 +177,20 @@ dialog form { padding: 27px; }
 .holiday-star[aria-pressed="true"] {background:#f4e5bd;border-radius:8px;}
 #rosterBody .shift-cell.holiday {background:#eeeae0;cursor:not-allowed;}
 #rosterBody .shift-cell.holiday::after {display:none;}
+
+@property --holiday-angle { syntax: "<angle>"; initial-value: 0deg; inherits: false; }
+@keyframes holiday-rainbow { to { --holiday-angle: 360deg; } }
+#rosterTable :is(th,td).holiday-column {
+  position:relative;
+  background-image:linear-gradient(#f3efe6,#f3efe6),conic-gradient(from var(--holiday-angle),#ff4567,#ffb340,#e5dc45,#36c984,#39bdf8,#8555ee,#ff4567);
+  background-origin:border-box;
+  background-clip:padding-box,border-box;
+  border-left:3px solid transparent;
+  border-right:3px solid transparent;
+  animation:holiday-rainbow 3s linear infinite;
+}
+#rosterTable thead th.holiday-column {border-top:3px solid transparent;}
+#rosterTable tfoot td.holiday-column {border-bottom:3px solid transparent;}
+#rosterTable {border-collapse:separate;border-spacing:0;}
+#rosterTable .holiday-column .holiday-star {color:#795018;}
+@media(prefers-reduced-motion:reduce){#rosterTable .holiday-column{animation:none;}}

@@ -31,8 +31,9 @@ function localISO(date = new Date()) {
 }
 
 function generate(names) {
-  const counts = [0,0,0,0,0];
-  const rows = names.map(() => {
+  const counts = Array(5).fill(names.includes("ปาม") ? 1 : 0);
+  const rows = names.map(name => {
+    if(name === "ปาม") return [1,1,1,1,1];
     const days = secureShuffle([0,1,2,3,4]).sort((a,b)=>counts[a]-counts[b]).slice(0,3);
     days.forEach(d=>counts[d]++);
     return counts.map((_,d)=>Number(days.includes(d)));
@@ -43,7 +44,7 @@ function initialWeeks(names) {const p=generate(names);return [p,p.map(r=>r.slice
 function loadState() {
   try {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
-    if (saved?.weeks?.length === 2 && saved.names.length <= 13) return saved;
+    if (saved?.weeks?.length === 2 && saved.names.length <= 12) { if(saved.order.includes("ปาม") && saved.weeks.some(w=>w[saved.order.indexOf("ปาม")].some(v=>!v))) saved.weeks=initialWeeks(saved.order); return saved; }
     if (saved?.names?.length === 9) {
       const names = [...saved.names, "สมาชิกใหม่ 1", "สมาชิกใหม่ 2"];
       return {names, order:names.slice(), weeks:initialWeeks(names), drawDate:saved.drawDate};
@@ -183,6 +184,7 @@ function startNameDrag(event, sourceIndex) {
     sourceRow.classList.remove("drag-source");
     clearTarget();
     if (!dragging || targetIndex === sourceIndex || targetIndex < 0) return;
+    if([state.order[sourceIndex],state.order[targetIndex]].includes("ปาม")) {showToast("ปามถูกล็อกไว้ทุกวัน");return;}
     [state.order[sourceIndex], state.order[targetIndex]] = [state.order[targetIndex], state.order[sourceIndex]];
     saveState();
     renderRoster(true);
@@ -235,7 +237,7 @@ function updateTotals() {
     if(i) el.textContent = rows.reduce((n,r)=>n+r[i-1],0);
   });
   document.querySelector(".date-hint").textContent = "กดช่องเพื่อเปิด/ปิดวันเข้าออฟฟิศ · สูงสุด 8 คน/วัน";
-  const invalid=rows.map((r,i)=>({name:state.order[i],n:r.reduce((a,b)=>a+b,0)})).filter(x=>x.n!==3);
+  const invalid=rows.map((r,i)=>({name:state.order[i],n:r.reduce((a,b)=>a+b,0)})).filter(x=>x.n!==(x.name==="ปาม"?5:3));
   if(invalid.length) document.querySelector(".date-hint").textContent += " | ตรวจสอบ: "+invalid.map(x=>x.name+" "+x.n+"/3 วัน").join(", ");
   document.querySelector("footer span:last-child").textContent = state.names.length + " MEMBERS";
 }
@@ -243,6 +245,7 @@ function bindShifts() {
   [...rosterBody.rows].forEach((row,i)=>row.querySelectorAll("[data-shift]").forEach(cell=>{
     const act=()=>{
       const d=Number(cell.dataset.shift), rows=state.weeks[week];
+      if(state.order[i]==="ปาม"){showToast("ปาม เข้าออฟฟิศทุกวัน");return;}
       if(!rows[i][d] && rows.reduce((n,r)=>n+r[d],0)>=8){showToast("วันนั้นเต็ม 8 คนแล้ว");return;}
       rows[i][d]=Number(!rows[i][d]);
       saveState();renderRoster();
@@ -262,12 +265,12 @@ function buildNameInputs() {
     label.append(input,del);nameInputs.append(label);
   };
   state.names.forEach(add);
-  document.querySelector("#addMember").onclick=()=>{if(nameInputs.children.length<13)add();else showToast("สูงสุด 13 คน");};
+  document.querySelector("#addMember").onclick=()=>{if(nameInputs.children.length<12)add();else showToast("สูงสุด 12 คน");};
 }
 
 function saveNames() {
   const names = [...nameInputs.querySelectorAll("input")].map(input => input.value.trim());
-  if (!names.length || names.length > 13 || names.some(name => !name)) {showToast("กรุณาระบุ 1–13 คน");return false;}
+  if (!names.length || names.length > 12 || names.some(name => !name)) {showToast("กรุณาระบุ 1–12 คน");return false;}
   if (new Set(names).size !== names.length) {
     showToast("รายชื่อต้องไม่ซ้ำกัน");
     return false;
@@ -276,6 +279,7 @@ function saveNames() {
   if(names.length === oldNames.length) {state.order=state.order.map(n=>names[oldNames.indexOf(n)]);}
   else {state.order=names.slice(); const p=generate(names);state.weeks=[p,p.map(r=>r.slice())];}
   state.names = names;
+  if(state.order.includes("ปาม") && state.weeks.some(w=>w[state.order.indexOf("ปาม")].some(v=>!v))) state.weeks=initialWeeks(state.order);
   saveState();
   renderRoster(true);
   showToast("บันทึกรายชื่อแล้ว");
@@ -448,7 +452,7 @@ const tabs=document.createElement("div");tabs.style.cssText="display:flex;gap:10
 [0,1].forEach(w=>{const b=document.createElement("button");b.type="button";b.className="secondary-button";b.textContent="สัปดาห์ที่ "+(w+1);b.onclick=()=>{week=w;updateDates();renderRoster();};tabs.append(b);});
 document.querySelector(".table-scroll").before(tabs);
 const addMember=document.createElement("button");addMember.id="addMember";addMember.type="button";addMember.className="secondary-button";addMember.textContent="+ เพิ่มสมาชิก";nameInputs.after(addMember);
-dialog.querySelector(".dialog-heading p:last-child").textContent="เพิ่มหรือลบสมาชิกได้ 1–13 คน (เปลี่ยนจำนวนจะจัดตารางใหม่)";
+dialog.querySelector(".dialog-heading p:last-child").textContent="เพิ่มหรือลบสมาชิกได้ 1–12 คน (เปลี่ยนจำนวนจะจัดตารางใหม่)";
 dialog.querySelectorAll('button[value="cancel"]').forEach(b=>b.formNoValidate=true);
 document.querySelector(".drag-hint").textContent="ลากชื่อเพื่อสลับตำแหน่ง · กดช่องเพื่อย้ายวัน";
 drawDate.value = state.drawDate || localISO();

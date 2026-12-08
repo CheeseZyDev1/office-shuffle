@@ -1,19 +1,9 @@
-const DEFAULT_NAMES = ["เปตอง","แพรว","เอย","พอช","น้ำ","ปาม","เค","โซเฟีย","เบียร์","สมาชิก 10","สมาชิก 11"];
+const DEFAULT_NAMES = ["สมาชิก 10","เอย","เปตอง","เค","โซเฟีย","ปาม","พอช","แพรว","สมาชิก 11","เบียร์","น้ำ"];
 
 // รูปแบบจากตารางต้นฉบับ: จันทร์–ศุกร์ (true = เข้าออฟฟิศ)
-const PATTERNS = [
-  [1, 1, 1, 0, 0],
-  [1, 1, 1, 0, 0],
-  [1, 1, 1, 0, 0],
-  [0, 1, 1, 1, 0],
-  [0, 0, 1, 1, 1],
-  [0, 0, 1, 1, 1],
-  [1, 1, 0, 0, 1],
-  [1, 0, 0, 1, 1],
-  [1, 0, 0, 1, 1],
-];
+const PATTERNS = [[1,1,1,0,0],[1,1,1,0,0],[1,1,1,0,0],[0,1,1,1,0],[0,0,1,1,1],[1,1,1,1,1],[1,1,0,0,1],[1,0,0,1,1],[1,0,0,1,1],[0,0,1,1,1],[1,0,0,1,1]];
 
-const COLORS = ["#18a99b", "#356bd7", "#51a552", "#acc83e", "#d5a51f", "#ef7a45", "#ef5b4f", "#e25c91", "#8650bd"];
+const COLORS = ["#298b99","#1762df","#58a343","#91aa35","#d7ae24","#e88855","#d45b65","#bf72c7","#7665d8","#35acd5","#96889e"];
 const STORAGE_KEY = "office-shuffle-v2";
 let week = 0;
 const state = loadState();
@@ -34,6 +24,7 @@ function localISO(date = new Date()) {
 }
 
 function generate(names) {
+  if(names.length===11 && names.includes("ปาม")) { const slots=PATTERNS.filter((_,i)=>i!==5); return names.map(n=>n==="ปาม"?[1,1,1,1,1]:slots.shift().slice()); }
   const counts = Array(5).fill(names.includes("ปาม") ? 1 : 0);
   const rows = names.map(name => {
     if(name === "ปาม") return [1,1,1,1,1];
@@ -46,6 +37,16 @@ function generate(names) {
 function initialWeeks(names) {const p=generate(names);return [p,p.map(r=>r.slice())];}
 function loadState() {
   const seedKey="office-shuffle-dec7-seed";
+  const patternKey="office-shuffle-fixed-pattern-v1";
+  if(!localStorage.getItem(patternKey)) {
+    let saved; try {saved=JSON.parse(localStorage.getItem(STORAGE_KEY));} catch(_) {}
+    const names=saved?.names?.length===11 && saved.names.includes("ปาม")?saved.names.slice():DEFAULT_NAMES.slice();
+    const order=DEFAULT_NAMES.every(n=>names.includes(n))?DEFAULT_NAMES.slice():names.filter(n=>n!=="ปาม");
+    if(!order.includes("ปาม")) order.splice(5,0,"ปาม");
+    const rows=generate(order);
+    const seed={names,order,weeks:[rows,rows.map(r=>r.slice())],holidays:[[],[]],drawDate:"2026-12-01",historyId:"2026-12-07-fixed-pattern"};
+    localStorage.setItem(STORAGE_KEY,JSON.stringify(seed));localStorage.setItem(seedKey,"1");localStorage.setItem(patternKey,"1");return seed;
+  }
   if(!localStorage.getItem(seedKey)) {
     const names=DEFAULT_NAMES.slice();
     const rows=names.map((n,i)=>n==="ปาม"?[1,1,1,1,1]:[0,2,3,4,6].includes(i)?[1,0,0,1,1]:[1,1,1,0,0]);
@@ -238,7 +239,8 @@ function secureShuffle(items) {
 function shuffle() {
   recordHistory();
   state.historyId = crypto.randomUUID ? crypto.randomUUID() : Date.now().toString();
-  state.order = secureShuffle(state.names);
+  state.order = secureShuffle(state.names.filter(n=>n!=="ปาม"));
+  if(state.names.includes("ปาม")) state.order.splice(Math.min(5,state.order.length),0,"ปาม");
   const pattern = generate(state.order);
   state.weeks = [pattern, pattern.map(r=>r.slice())];
   state.drawDate = drawDate.value;

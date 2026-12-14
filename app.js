@@ -236,11 +236,51 @@ function secureShuffle(items) {
   return result;
 }
 
+// Exact minimum-cost assignment of people to the fixed attendance slots.
+function smartOrder(names, history) {
+  const people=secureShuffle(names.filter(n=>n!=="ปาม"));
+  const slots=PATTERNS.filter((_,i)=>i!==5);
+  const recent=history.slice(0,4);
+  const costs=people.map(name=>slots.map(slot=>{
+    let cost=0;
+    for(let k=0;k<recent.length;k++){
+      const h=recent[k], i=h.order.indexOf(name);
+      if(i<0) continue;
+      const w=h.weeks.length-1, prev=h.weeks[w][i];
+      if(!prev) continue;
+      const overlap=slot.reduce((s,v,d)=>s+Number(v&&prev[d]&&!h.holidays?.[w]?.includes(d)),0);
+      cost+=overlap*[100,20,10,5][k];
+      if(k===0 && slot.every((v,d)=>v===prev[d])) cost+=150;
+    }
+    return cost;
+  }));
+  const memo=new Map();
+  function solve(mask){
+    if(mask===(1<<people.length)-1)return {cost:0,order:[]};
+    if(memo.has(mask))return memo.get(mask);
+    const p=mask.toString(2).replace(/0/g,"").length;
+    let best={cost:Infinity,order:[]};
+    for(const s of secureShuffle(slots.map((_,i)=>i))){
+      if(mask&(1<<s))continue;
+      const tail=solve(mask|(1<<s)), cost=costs[p][s]+tail.cost;
+      if(cost<best.cost)best={cost,order:[s,...tail.order]};
+    }
+    memo.set(mask,best);return best;
+  }
+  const assigned=solve(0).order, order=Array(10);
+  people.forEach((name,i)=>order[assigned[i]]=name);
+  order.splice(5,0,"ปาม");return order;
+}
 function shuffle() {
   recordHistory();
+  const history=readHistory();
   state.historyId = crypto.randomUUID ? crypto.randomUUID() : Date.now().toString();
-  state.order = secureShuffle(state.names.filter(n=>n!=="ปาม"));
-  if(state.names.includes("ปาม")) state.order.splice(Math.min(5,state.order.length),0,"ปาม");
+  if(state.names.length===11 && state.names.includes("ปาม")){
+    state.order=smartOrder(state.names,history);
+  } else {
+    state.order=secureShuffle(state.names.filter(n=>n!=="ปาม"));
+    if(state.names.includes("ปาม"))state.order.splice(Math.min(5,state.order.length),0,"ปาม");
+  }
   const pattern = generate(state.order);
   state.weeks = [pattern, pattern.map(r=>r.slice())];
   state.drawDate = drawDate.value;
